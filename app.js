@@ -552,8 +552,30 @@ function isSearchShortcut(e) {
   return true;
 }
 
+/* --- Keyboard shortcut: Esc cancels an edit ---
+   Halfway through editing an entry (or a recurring entry), Esc bails
+   out the same way the Cancel button does — the form resets and the
+   original entry is left untouched. It works even while typing in a
+   form field, since that is exactly when you want to abandon an edit;
+   a modifier key means a browser shortcut, not this one. When nothing
+   is being edited, Esc does nothing. */
+
+/* Pure helper (DOM-free, unit-testable in node): true when a keydown
+   should cancel the edit in progress. */
+function isCancelEditShortcut(e) {
+  if (!e || e.key !== "Escape") return false;
+  if (e.ctrlKey || e.metaKey || e.altKey) return false;
+  return true;
+}
+
 document.addEventListener("keydown", (e) => {
-  if (isSearchShortcut(e)) { e.preventDefault(); $("searchInput").focus(); }
+  if (isSearchShortcut(e)) { e.preventDefault(); $("searchInput").focus(); return; }
+  if (isCancelEditShortcut(e)) {
+    // An entry edit wins when both forms are mid-edit; otherwise the
+    // recurring edit goes. Either way the original is left untouched.
+    if (editingId !== null) { e.preventDefault(); cancelEdit(); }
+    else if (editingRecurringId !== null) { e.preventDefault(); cancelRecurringEdit(); }
+  }
 });
 /* --- end search --- */
 
