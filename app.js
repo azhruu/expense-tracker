@@ -75,7 +75,11 @@ function showBudgetWarning(check) {
       + fmt(check.limit) + " budget.";
 }
 
-function removeBudget(category) {
+/* Removing a budget is destructive too, so it asks first — same
+   confirmDelete helper as deleting an entry or a recurring entry.
+   `ask` defaults to the browser confirm dialog; tests can pass a stub. */
+function removeBudget(category, ask) {
+  if (!confirmDelete(category + " budget", ask)) return; // user cancelled
   delete budgets[category];
   saveBudgets();
   render();
