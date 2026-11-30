@@ -36,7 +36,7 @@
       <option value="income">Income</option>
     </select>
     <input id="title" placeholder="What was it? e.g. Groceries" required maxlength="60">
-    <input id="amount" type="number" placeholder="Amount" min="1" step="any" required>
+    <input id="amount" type="number" placeholder="Amount" min="0.01" step="any" required>
     <select id="currency">
       <option value="PKR">PKR</option>
       <option value="USD">USD</option>
@@ -123,7 +123,7 @@
       <option>Shopping</option><option>Health</option><option>Entertainment</option>
       <option>Salary</option><option>Other</option>
     </select>
-    <input id="budgetAmount" type="number" placeholder="Monthly limit" min="1" step="any" required>
+    <input id="budgetAmount" type="number" placeholder="Monthly limit" min="0.01" step="any" required>
     <button type="submit">Set budget</button>
   </form>
   <div id="budgets"></div>
@@ -139,7 +139,7 @@
       <option value="income">Income</option>
     </select>
     <input id="recTitle" placeholder="What repeats? e.g. Salary" required maxlength="60">
-    <input id="recAmount" type="number" placeholder="Amount" min="1" step="any" required>
+    <input id="recAmount" type="number" placeholder="Amount" min="0.01" step="any" required>
     <select id="recCurrency">
       <option value="PKR">PKR</option>
       <option value="USD">USD</option>

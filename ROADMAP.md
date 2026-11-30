@@ -36,3 +36,4 @@ Each item lands as one complete, tested change.
 - [x] Keyboard shortcut — press / anywhere outside a text field to jump to the search box, so finding an entry doesn't need the mouse
 - [x] Delete confirmation for removing a budget — the ✕ on a budget row asks first, like deleting an entry or a recurring entry, so a stray click can't wipe a limit
 - [x] Esc cancels an edit — pressing Esc while editing an entry or a recurring entry bails out like the Cancel button (even mid-typing in a form field), leaving the original untouched; with nothing being edited it does nothing
+- [x] Amounts under 1 can be entered — the entry, budget and recurring amount fields had `min="1"`, so the browser refused small amounts like $0.50 even though the app itself accepts any amount above 0; all three now allow from 0.01
