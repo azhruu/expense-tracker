@@ -37,3 +37,4 @@ Each item lands as one complete, tested change.
 - [x] Delete confirmation for removing a budget — the ✕ on a budget row asks first, like deleting an entry or a recurring entry, so a stray click can't wipe a limit
 - [x] Esc cancels an edit — pressing Esc while editing an entry or a recurring entry bails out like the Cancel button (even mid-typing in a form field), leaving the original untouched; with nothing being edited it does nothing
 - [x] Amounts under 1 can be entered — the entry, budget and recurring amount fields had `min="1"`, so the browser refused small amounts like $0.50 even though the app itself accepts any amount above 0; all three now allow from 0.01
+- [x] CSV import rejects impossible calendar dates — "2026-02-30" or "2026-13-01" used to pass the shape check and land in a month no filter can reach, so the entry vanished from the history and yearly chart while still sitting in localStorage; bad-date rows are now counted as skipped

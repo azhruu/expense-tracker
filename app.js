@@ -750,6 +750,21 @@ function parseCSV(text) {
   return rows;
 }
 
+/* Pure helper (DOM-free, unit-testable in node): true only for a real
+   calendar date in YYYY-MM-DD form. The shape check alone lets
+   "2026-02-30" or "2026-13-01" through, and a month-13 entry would
+   never match any month filter, so it would vanish from the history
+   and the yearly chart while still sitting in localStorage. */
+function isValidDateStr(s) {
+  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(s || ""));
+  if (!m) return false;
+  const y = Number(m[1]), mo = Number(m[2]), d = Number(m[3]);
+  if (mo < 1 || mo > 12 || d < 1) return false;
+  const dt = new Date(y, mo - 1, d);
+  return dt.getFullYear() === y && dt.getMonth() === mo - 1
+    && dt.getDate() === d;
+}
+
 function parseEntriesCSV(text) {
   const rows = parseCSV(text.trim());
   if (!rows.length) return { imported: [], skipped: 0 };
@@ -767,7 +782,7 @@ function parseEntriesCSV(text) {
     const date = hasCurrency ? maybeDate : maybeCategory;
     const amt = parseFloat(amount);
     if ((type !== "income" && type !== "expense") || !title || !(amt > 0)
-        || !/^\d{4}-\d{2}-\d{2}$/.test(date)) { skipped++; continue; }
+        || !isValidDateStr(date)) { skipped++; continue; }
     imported.push({ id: Date.now() + imported.length, type, title, amount: amt,
                     currency, category: category || "Other", date });
   }
