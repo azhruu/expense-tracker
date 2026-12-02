@@ -518,14 +518,16 @@ function duplicateEntryById(id) {
 }
 /* --- end duplicate --- */
 
-/* --- Search entries by title --- */
+/* --- Search entries by title or category --- */
 
-/* Pure helper (DOM-free, unit-testable in node): case-insensitive substring
-   match on the entry title; a blank query matches everything. */
-function searchMatches(title, query) {
+/* Pure helper (DOM-free, unit-testable in node): case-insensitive
+   substring match on the entry title or category; a blank query
+   matches everything. */
+function searchMatches(title, category, query) {
   const q = String(query || "").trim().toLowerCase();
   if (!q) return true;
-  return String(title || "").toLowerCase().includes(q);
+  return String(title || "").toLowerCase().includes(q)
+    || String(category || "").toLowerCase().includes(q);
 }
 
 function filtered() {
@@ -534,7 +536,7 @@ function filtered() {
   const q = $("searchInput").value;
   const rows = entries.filter((x) =>
     (!m || x.date.startsWith(m)) && (!c || x.category === c)
-    && searchMatches(x.title, q));
+    && searchMatches(x.title, x.category, q));
   return sortEntries(rows, $("sortSelect").value);
 }
 
