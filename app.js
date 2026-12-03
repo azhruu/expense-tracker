@@ -6,6 +6,21 @@ const $ = (id) => document.getElementById(id);
 
 let entries = load();
 
+/* Entry ids must be unique: two entries created in the same millisecond
+   (a fast double-click on Duplicate, a recurring batch, a CSV import)
+   used to share a Date.now() id, so editing or deleting one could act
+   on the wrong row. nextId() is strictly increasing — never below the
+   last id handed out — and rememberIds() keeps it above every id
+   already stored, so a new id can never collide with an old one. */
+let lastId = 0;
+function nextId() {
+  lastId = Math.max(Date.now(), lastId + 1);
+  return lastId;
+}
+function rememberIds(list) {
+  for (const x of list) if (x.id > lastId) lastId = x.id;
+}
+
 function load() {
   try { return JSON.parse(localStorage.getItem(KEY)) || []; }
   catch { return []; }
@@ -237,6 +252,7 @@ const RECURRING_KEY = "expense-tracker-recurring-v1";
 const REC_APPLIED_KEY = "expense-tracker-recurring-applied-v1";
 let recurring = loadRecurring();
 let recurringApplied = loadRecurringApplied();
+rememberIds(entries.concat(recurring));
 
 function loadRecurring() {
   try { return JSON.parse(localStorage.getItem(RECURRING_KEY)) || []; }
@@ -260,7 +276,7 @@ function recurringDateForMonth(rec, monthStr) {
 }
 function dueRecurring(list, applied, monthStr) {
   return list.filter((r) => !(applied[r.id] || []).includes(monthStr))
-    .map((r, i) => ({ id: Date.now() + i, recurringId: r.id, type: r.type,
+    .map((r) => ({ id: nextId(), recurringId: r.id, type: r.type,
       title: r.title, amount: r.amount, currency: r.currency || "PKR",
       category: r.category,
       date: recurringDateForMonth(r, monthStr) }));
@@ -299,7 +315,7 @@ function addRecurring(e) {
     render();
     return;
   }
-  recurring.unshift({ id: Date.now(), ...fields });
+  recurring.unshift({ id: nextId(), ...fields });
   saveRecurring();
   $("recurringForm").reset();
   $("recDay").value = 1;
@@ -406,7 +422,7 @@ function addEntry(e) {
     showBudgetWarning(check);
     return;
   }
-  entries.unshift({ id: Date.now(), ...fields });
+  entries.unshift({ id: nextId(), ...fields });
   save();
   $("entryForm").reset();
   $("date").value = todayStr();
@@ -503,16 +519,17 @@ function cancelEdit() {
    date, so the copy lands in the current month. */
 
 /* Pure helper (DOM-free, unit-testable in node): copy the entry with
-   `id` — same fields, a new id, dated `today`; an unknown id leaves
-   the list alone (a copy of it, so callers can always reassign). */
-function duplicateEntry(list, id, today) {
+   `id` — same fields, dated `today`, with the fresh id `newId` the
+   caller got from nextId(); an unknown id leaves the list alone (a
+   copy of it, so callers can always reassign). */
+function duplicateEntry(list, id, today, newId) {
   const x = list.find((e) => e.id === id);
   if (!x) return list.slice();
-  return [{ ...x, id: Date.now(), date: today }, ...list];
+  return [{ ...x, id: newId, date: today }, ...list];
 }
 
 function duplicateEntryById(id) {
-  entries = duplicateEntry(entries, id, todayStr());
+  entries = duplicateEntry(entries, id, todayStr(), nextId());
   save();
   render();
 }
@@ -704,6 +721,7 @@ function sampleEntries(ref) {
 function loadSampleData() {
   if (entries.length) return; // only offered on an empty tracker
   entries = sampleEntries(new Date());
+  rememberIds(entries); // sample ids are Date.now()-based, like the old ones
   save();
   render();
 }
@@ -831,6 +849,10 @@ function importCSVFile(file) {
   reader.onload = () => {
     const { imported, skipped } = parseEntriesCSV(reader.result);
     const { fresh, duplicates } = dedupeNewEntries(entries, imported);
+    // Ids from the parse are only unique inside the file, so hand out
+    // fresh ones here — otherwise a row imported in the same
+    // millisecond as a new entry could share its id.
+    for (const x of fresh) x.id = nextId();
     if (fresh.length) { entries = fresh.concat(entries); save(); render(); }
     $("csvStatus").textContent = "Imported " + fresh.length + " entries"
       + (duplicates ? " (" + duplicates + " already there — skipped)" : "")
