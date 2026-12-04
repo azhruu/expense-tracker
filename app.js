@@ -521,11 +521,14 @@ function cancelEdit() {
 /* Pure helper (DOM-free, unit-testable in node): copy the entry with
    `id` — same fields, dated `today`, with the fresh id `newId` the
    caller got from nextId(); an unknown id leaves the list alone (a
-   copy of it, so callers can always reassign). */
+   copy of it, so callers can always reassign). The copy drops the
+   `sample` flag: it is the user's own entry now, so "Remove sample
+   data" must not delete it along with the sample rows it came from. */
 function duplicateEntry(list, id, today, newId) {
   const x = list.find((e) => e.id === id);
   if (!x) return list.slice();
-  return [{ ...x, id: newId, date: today }, ...list];
+  const { sample, ...rest } = x;
+  return [{ ...rest, id: newId, date: today }, ...list];
 }
 
 function duplicateEntryById(id) {
