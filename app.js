@@ -800,6 +800,11 @@ function parseEntriesCSV(text) {
     // Old 5-column files (no currency) still import as PKR.
     const [type, title, amount, maybeCurrency, maybeCategory, maybeDate] = r.map((v) => (v || "").trim());
     const hasCurrency = r.length >= 6;
+    // A 6-column row that names a currency the app doesn't know (GBP,
+    // say) is skipped, not silently imported as PKR — storing "GBP 100"
+    // as Rs 100 would misstate the amount with no trace of it. An empty
+    // currency cell still means PKR, like the old 5-column files.
+    if (hasCurrency && maybeCurrency && !CURRENCIES[maybeCurrency]) { skipped++; continue; }
     const currency = hasCurrency && CURRENCIES[maybeCurrency] ? maybeCurrency : "PKR";
     const category = hasCurrency ? maybeCategory : maybeCurrency;
     const date = hasCurrency ? maybeDate : maybeCategory;
