@@ -773,19 +773,28 @@ function parseCSV(text) {
   return rows;
 }
 
-/* Pure helper (DOM-free, unit-testable in node): true only for a real
-   calendar date in YYYY-MM-DD form. The shape check alone lets
-   "2026-02-30" or "2026-13-01" through, and a month-13 entry would
-   never match any month filter, so it would vanish from the history
-   and the yearly chart while still sitting in localStorage. */
-function isValidDateStr(s) {
-  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(s || ""));
-  if (!m) return false;
+/* Pure helpers (DOM-free, unit-testable in node): `normalizeDateStr`
+   turns a YYYY-M-D date into padded YYYY-MM-DD form — a CSV from
+   another tool often writes "2026-2-3", which used to be skipped as an
+   invalid row even though it is a perfectly good date — or null when
+   the value isn't a real calendar date. `isValidDateStr` is the same
+   check as a boolean. The round-trip through Date still rejects
+   "2026-02-30" or "2026-13-01": a month-13 entry would never match any
+   month filter, so it would vanish from the history and the yearly
+   chart while still sitting in localStorage. */
+function normalizeDateStr(s) {
+  const m = /^(\d{4})-(\d{1,2})-(\d{1,2})$/.exec(String(s || ""));
+  if (!m) return null;
   const y = Number(m[1]), mo = Number(m[2]), d = Number(m[3]);
-  if (mo < 1 || mo > 12 || d < 1) return false;
+  if (mo < 1 || mo > 12 || d < 1) return null;
   const dt = new Date(y, mo - 1, d);
-  return dt.getFullYear() === y && dt.getMonth() === mo - 1
-    && dt.getDate() === d;
+  if (dt.getFullYear() !== y || dt.getMonth() !== mo - 1
+      || dt.getDate() !== d) return null;
+  return y + "-" + String(mo).padStart(2, "0")
+    + "-" + String(d).padStart(2, "0");
+}
+function isValidDateStr(s) {
+  return normalizeDateStr(s) !== null;
 }
 
 function parseEntriesCSV(text) {
@@ -807,10 +816,10 @@ function parseEntriesCSV(text) {
     if (hasCurrency && maybeCurrency && !CURRENCIES[maybeCurrency]) { skipped++; continue; }
     const currency = hasCurrency && CURRENCIES[maybeCurrency] ? maybeCurrency : "PKR";
     const category = hasCurrency ? maybeCategory : maybeCurrency;
-    const date = hasCurrency ? maybeDate : maybeCategory;
+    const date = normalizeDateStr(hasCurrency ? maybeDate : maybeCategory);
     const amt = parseFloat(amount);
     if ((type !== "income" && type !== "expense") || !title || !(amt > 0)
-        || !isValidDateStr(date)) { skipped++; continue; }
+        || !date) { skipped++; continue; }
     imported.push({ id: Date.now() + imported.length, type, title, amount: amt,
                     currency, category: category || "Other", date });
   }
