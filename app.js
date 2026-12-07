@@ -797,6 +797,17 @@ function isValidDateStr(s) {
   return normalizeDateStr(s) !== null;
 }
 
+/* Categories the app knows, in their canonical spelling. A CSV row
+   naming one in any case ("food", "FOOD") is stored as "Food", so the
+   category filter and budgets still match it; an unknown category is
+   kept exactly as written. */
+const CATEGORIES = ["Food", "Transport", "Bills", "Shopping", "Health",
+                    "Entertainment", "Salary", "Other"];
+function canonicalCategory(name) {
+  const hit = CATEGORIES.find((c) => c.toLowerCase() === String(name || "").trim().toLowerCase());
+  return hit || String(name || "").trim();
+}
+
 function parseEntriesCSV(text) {
   const rows = parseCSV(text.trim());
   if (!rows.length) return { imported: [], skipped: 0 };
@@ -807,7 +818,11 @@ function parseEntriesCSV(text) {
   for (const r of data) {
     // New format: type,title,amount,currency,category,date.
     // Old 5-column files (no currency) still import as PKR.
-    const [type, title, amount, maybeCurrency, maybeCategory, maybeDate] = r.map((v) => (v || "").trim());
+    const [rawType, title, amount, rawCurrency, maybeCategory, maybeDate] = r.map((v) => (v || "").trim());
+    // Other tools export "Expense" / "usd" as readily as "expense" /
+    // "USD" — case alone shouldn't make a good row invalid.
+    const type = rawType.toLowerCase();
+    const maybeCurrency = rawCurrency.toUpperCase();
     const hasCurrency = r.length >= 6;
     // A 6-column row that names a currency the app doesn't know (GBP,
     // say) is skipped, not silently imported as PKR — storing "GBP 100"
@@ -815,7 +830,7 @@ function parseEntriesCSV(text) {
     // currency cell still means PKR, like the old 5-column files.
     if (hasCurrency && maybeCurrency && !CURRENCIES[maybeCurrency]) { skipped++; continue; }
     const currency = hasCurrency && CURRENCIES[maybeCurrency] ? maybeCurrency : "PKR";
-    const category = hasCurrency ? maybeCategory : maybeCurrency;
+    const category = canonicalCategory(hasCurrency ? maybeCategory : rawCurrency);
     const date = normalizeDateStr(hasCurrency ? maybeDate : maybeCategory);
     const amt = parseFloat(amount);
     if ((type !== "income" && type !== "expense") || !title || !(amt > 0)
