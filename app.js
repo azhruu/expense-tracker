@@ -808,6 +808,21 @@ function canonicalCategory(name) {
   return hit || String(name || "").trim();
 }
 
+/* Pure helper (DOM-free, unit-testable in node): parse a CSV amount
+   strictly, or NaN when it isn't a plain number. parseFloat alone
+   silently truncated a thousands-separated amount -- a quoted
+   "1,000" imported as 1, misstating the entry by 999 -- and accepted
+   trailing junk like "100abc" as 100. Thousands separators in proper
+   groups ("1,000", "12,500.50") now parse at full value; anything
+   else that isn't a plain number is NaN, so the row is counted as
+   skipped instead of landing with a wrong amount. */
+function parseAmount(s) {
+  const t = String(s || "").trim();
+  if (/^\d{1,3}(,\d{3})+(\.\d+)?$/.test(t)) return Number(t.replace(/,/g, ""));
+  if (/^(\d+(\.\d*)?|\.\d+)([eE][+-]?\d+)?$/.test(t)) return Number(t);
+  return NaN;
+}
+
 function parseEntriesCSV(text) {
   const rows = parseCSV(text.trim());
   if (!rows.length) return { imported: [], skipped: 0 };
@@ -832,7 +847,7 @@ function parseEntriesCSV(text) {
     const currency = hasCurrency && CURRENCIES[maybeCurrency] ? maybeCurrency : "PKR";
     const category = canonicalCategory(hasCurrency ? maybeCategory : rawCurrency);
     const date = normalizeDateStr(hasCurrency ? maybeDate : maybeCategory);
-    const amt = parseFloat(amount);
+    const amt = parseAmount(amount);
     if ((type !== "income" && type !== "expense") || !title || !(amt > 0)
         || !date) { skipped++; continue; }
     imported.push({ id: Date.now() + imported.length, type, title, amount: amt,
