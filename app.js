@@ -550,6 +550,19 @@ function searchMatches(title, category, query) {
     || String(category || "").toLowerCase().includes(q);
 }
 
+/* Pure helper (DOM-free, unit-testable in node): the message shown when
+   no history rows are on screen. A truly empty tracker invites the
+   first entry; a tracker with entries that the month/category/search
+   filters hide must not claim there are none — it points at the
+   filters (and the Reset button) instead, so last month's entries
+   don't look deleted when the month rolls over. */
+function emptyHistoryMessage(totalEntries, query) {
+  const q = String(query || "").trim();
+  if (q) return "No entries match \u201c" + q + "\u201d \u2014 try a different title or category.";
+  if (!(totalEntries > 0)) return "No entries yet \u2014 add your first one above.";
+  return "No entries match the current filters \u2014 try another month or category, or Reset filters.";
+}
+
 function filtered() {
   const m = $("monthFilter").value;
   const c = $("categoryFilter").value;
@@ -1113,10 +1126,7 @@ function render() {
   $("sampleDataBtn").style.display = entries.length ? "none" : "";
   $("clearSampleBtn").style.display = entries.some((x) => x.sample) ? "" : "none";
   $("clearAllBtn").style.display = entries.length ? "" : "none";
-  const q = $("searchInput").value.trim();
-  $("emptyMsg").textContent = (q && !rows.length)
-    ? "No entries match “" + q + "” — try a different title."
-    : "No entries yet — add your first one above.";
+  $("emptyMsg").textContent = emptyHistoryMessage(entries.length, $("searchInput").value);
   for (const x of rows) {
     const li = document.createElement("li");
     const note = originalAmountNote(x);
