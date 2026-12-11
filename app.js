@@ -742,7 +742,23 @@ function loadSampleData() {
   render();
 }
 
-function clearSampleData() {
+/* Pure helper (DOM-free, unit-testable in node): confirm removing the
+   sample entries. `ask` defaults to the browser confirm dialog; tests
+   can pass a stub. Nothing sample to remove means nothing to ask. */
+function confirmClearSample(count, ask) {
+  if (!(count > 0)) return false;
+  const askFn = ask || (typeof confirm === "function" ? confirm : null);
+  if (!askFn) return true;
+  return !!askFn("Remove all " + count + " sample entries? Your own entries stay.");
+}
+
+/* Removing sample data is destructive too, so it asks first — like
+   deleting an entry or clearing everything, a stray click next to the
+   history shouldn't wipe the demo rows. Cancelling leaves them put,
+   and the user's own entries are never touched either way. */
+function clearSampleData(ask) {
+  const count = entries.filter((x) => x.sample).length;
+  if (!confirmClearSample(count, ask)) return;
   entries = entries.filter((x) => !x.sample);
   save();
   render();
@@ -1181,7 +1197,7 @@ $("cancelRecEditBtn").addEventListener("click", cancelRecurringEdit);
 $("exportBtn").addEventListener("click", exportCSV);
 $("printBtn").addEventListener("click", printReport);
 $("sampleDataBtn").addEventListener("click", loadSampleData);
-$("clearSampleBtn").addEventListener("click", clearSampleData);
+$("clearSampleBtn").addEventListener("click", () => clearSampleData());
 $("clearAllBtn").addEventListener("click", () => clearAllEntries());
 $("importFile").addEventListener("change", (e) => { importCSVFile(e.target.files[0]); e.target.value = ""; });
 $("monthFilter").addEventListener("change", render);
