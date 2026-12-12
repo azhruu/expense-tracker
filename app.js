@@ -398,6 +398,16 @@ function renderRecurring() {
 }
 /* --- end recurring --- */
 
+/* Pure helper (DOM-free, unit-testable in node): the form selections to
+   keep after adding an entry. Entering a run of similar rows (several
+   USD transport fares, say) used to reset type, currency and category
+   to expense/PKR/Food after every add, so each row meant re-picking
+   all three; title and amount still clear for the next entry. */
+function keptSelections(fields) {
+  return { type: fields.type, currency: fields.currency,
+           category: fields.category };
+}
+
 function addEntry(e) {
   e.preventDefault();
   const fields = {
@@ -425,9 +435,14 @@ function addEntry(e) {
   entries.unshift({ id: nextId(), ...fields });
   save();
   $("entryForm").reset();
+  const keep = keptSelections(fields);
+  $("type").value = keep.type;
+  $("currency").value = keep.currency;
+  $("category").value = keep.category;
   $("date").value = todayStr();
   render();
   showBudgetWarning(check);
+  $("title").focus(); // ready for the next entry in the run
 }
 
 /* Pure helper (DOM-free, unit-testable in node): ask before a

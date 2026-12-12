@@ -8,7 +8,7 @@
 
 ## Features
 
-- ➕ Add income & expenses with category, date and amount
+- ➕ Add income & expenses with category, date and amount — the form keeps your type, currency and category after each add, so a run of similar entries doesn't mean re-picking them every time
 - ✏️ Edit any entry in place — click ✎, change it in the same form, save to update it (cancel leaves it untouched); deleting the entry you're editing exits edit mode instead of leaving the form stuck
 - ⧉ Duplicate any entry — one click copies it with today's date, so weekly repeats (same groceries, same fare) don't need retyping
 - 📊 Live balance, this-month income and this-month expenses cards
