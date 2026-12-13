@@ -317,6 +317,12 @@ function addRecurring(e) {
   }
   recurring.unshift({ id: nextId(), ...fields });
   saveRecurring();
+  // Add this month's instance right away: applyRecurring() otherwise
+  // only runs on page load, so a salary or bill added mid-month sat
+  // at "0 of 1 added for this month" with nothing in the history
+  // until the next reload. The applied-months record keeps it to
+  // exactly one instance, same as on load.
+  applyRecurring();
   $("recurringForm").reset();
   $("recDay").value = 1;
   render();
