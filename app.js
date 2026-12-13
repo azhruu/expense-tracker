@@ -973,6 +973,23 @@ function monthlyTotals(list, year) {
   return months;
 }
 
+/* Pure helper (DOM-free, unit-testable in node): indices of the best and
+   worst months by net (income - expenses), considering only months that
+   actually have entries. Empty months net 0, so counting them made an
+   untouched month the "best" of a year with only expenses (and a future
+   month the "worst" of a year with only income). Returns null when no
+   month has any activity. */
+function bestWorstMonths(months) {
+  let best = -1, worst = -1;
+  months.forEach((m, i) => {
+    if (!m.income && !m.expenses) return; // no entries that month
+    const net = m.income - m.expenses;
+    if (best === -1 || net > months[best].income - months[best].expenses) best = i;
+    if (worst === -1 || net < months[worst].income - months[worst].expenses) worst = i;
+  });
+  return best === -1 ? null : { best, worst };
+}
+
 function selectedYear() {
   const y = parseInt($("yearFilter").value, 10);
   return Number.isFinite(y) ? Math.min(2100, Math.max(2000, y)) : new Date().getFullYear();
@@ -989,11 +1006,10 @@ function drawYearChart() {
   $("yearNet").textContent = fmt(yearIncome - yearExpenses);
 
   const nets = months.map((m) => m.income - m.expenses);
-  const best = nets.indexOf(Math.max(...nets));
-  const worst = nets.indexOf(Math.min(...nets));
-  $("yearNote").textContent = (yearIncome || yearExpenses)
-    ? "Best month: " + MONTHS[best] + " (" + fmt(nets[best]) + ") · " +
-      "Worst month: " + MONTHS[worst] + " (" + fmt(nets[worst]) + ")."
+  const bw = bestWorstMonths(months);
+  $("yearNote").textContent = bw
+    ? "Best month: " + MONTHS[bw.best] + " (" + fmt(nets[bw.best]) + ") · " +
+      "Worst month: " + MONTHS[bw.worst] + " (" + fmt(nets[bw.worst]) + ")."
     : "No entries in " + year + " yet.";
 
   const canvas = $("yearChart");
