@@ -1,6 +1,8 @@
 # ExpenseTracker
 
-**Personal income & expense tracking that runs entirely in your browser.** No account, no server, no tracking — your data lives in `localStorage` on your own device.
+**Personal income & expense tracking that runs entirely in your browser.**
+
+▶ **Live demo: https://azhruu.github.io/expense-tracker/** No account, no server, no tracking — your data lives in `localStorage` on your own device.
 
 ![JavaScript](https://img.shields.io/badge/JavaScript-vanilla-F7DF1E?style=for-the-badge&logo=javascript&logoColor=black)
 ![License](https://img.shields.io/badge/license-MIT-blue?style=for-the-badge)
