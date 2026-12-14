@@ -773,14 +773,25 @@ function confirmClearSample(count, ask) {
   return !!askFn("Remove all " + count + " sample entries? Your own entries stay.");
 }
 
+/* Pure helper (DOM-free, unit-testable in node): true when the entry
+   being edited is one of the sample entries about to be removed. */
+function editingSampleEntry(list, id) {
+  return id !== null && list.some((x) => x.id === id && x.sample);
+}
+
 /* Removing sample data is destructive too, so it asks first — like
    deleting an entry or clearing everything, a stray click next to the
    history shouldn't wipe the demo rows. Cancelling leaves them put,
-   and the user's own entries are never touched either way. */
+   and the user's own entries are never touched either way. Removing
+   the sample entry being edited exits edit mode, like deleting it or
+   clearing everything — otherwise the form stays stuck on "Save
+   changes" and saving silently updates nothing. */
 function clearSampleData(ask) {
   const count = entries.filter((x) => x.sample).length;
   if (!confirmClearSample(count, ask)) return;
+  const wasEditingSample = editingSampleEntry(entries, editingId);
   entries = entries.filter((x) => !x.sample);
+  if (wasEditingSample) cancelEdit();
   save();
   render();
 }
