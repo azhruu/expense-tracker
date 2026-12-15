@@ -311,6 +311,14 @@ function addRecurring(e) {
   if (editingRecurringId !== null) {
     recurring = applyRecurringEdit(recurring, editingRecurringId, fields);
     saveRecurring();
+    // This month's instance is already in the history: bring it in
+    // line with the edit, or the totals keep the old amount until
+    // next month's instance lands.
+    const edited = recurring.find((x) => x.id === editingRecurringId);
+    if (edited) {
+      entries = syncRecurringInstance(entries, edited, thisMonth());
+      save();
+    }
     cancelRecurringEdit();
     render();
     return;
@@ -337,6 +345,24 @@ function addRecurring(e) {
    the list alone. */
 function applyRecurringEdit(list, id, fields) {
   return list.map((x) => (x.id === id ? { ...x, ...fields } : x));
+}
+
+/* Pure helper (DOM-free, unit-testable in node): after a recurring
+   entry is edited, update its instance for `monthStr` in the history
+   to match — type, title, amount, currency, category and the (clamped)
+   day — keeping the instance's own id. Instances from earlier months
+   are history and stay as they were, and a deleted instance is not
+   resurrected: only a row still carrying this recurringId in that
+   month is touched. Editing the rent mid-month used to leave this
+   month's row at the old amount, so the cards and budgets disagreed
+   with the recurring list until next month. */
+function syncRecurringInstance(list, rec, monthStr) {
+  return list.map((x) => (x.recurringId === rec.id
+      && x.date && x.date.startsWith(monthStr)
+    ? { ...x, type: rec.type, title: rec.title, amount: rec.amount,
+        currency: rec.currency || "PKR", category: rec.category,
+        date: recurringDateForMonth(rec, monthStr) }
+    : x));
 }
 
 let editingRecurringId = null;
@@ -544,11 +570,14 @@ function cancelEdit() {
    caller got from nextId(); an unknown id leaves the list alone (a
    copy of it, so callers can always reassign). The copy drops the
    `sample` flag: it is the user's own entry now, so "Remove sample
-   data" must not delete it along with the sample rows it came from. */
+   data" must not delete it along with the sample rows it came from.
+   It drops `recurringId` for the same reason: a copy of a recurring
+   instance is a one-off, so editing the recurring entry later must
+   not rewrite the copy along with this month's real instance. */
 function duplicateEntry(list, id, today, newId) {
   const x = list.find((e) => e.id === id);
   if (!x) return list.slice();
-  const { sample, ...rest } = x;
+  const { sample, recurringId, ...rest } = x;
   return [{ ...rest, id: newId, date: today }, ...list];
 }
 
