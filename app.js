@@ -917,26 +917,44 @@ function parseEntriesCSV(text) {
   const rows = parseCSV(text.trim());
   if (!rows.length) return { imported: [], skipped: 0 };
   const header = rows[0].map((h) => h.trim().toLowerCase());
-  const data = (header.includes("title") && header.includes("amount")) ? rows.slice(1) : rows;
+  const hasHeader = header.includes("title") && header.includes("amount");
+  const data = hasHeader ? rows.slice(1) : rows;
+  // A header row names its columns, so honour that order: another tool
+  // exporting date,title,amount,category,type used to have every row
+  // read positionally (the date taken for the type) and skipped as
+  // invalid. Columns the header doesn't name (currency, category) are
+  // simply absent; unknown extra columns are ignored. Without a
+  // header, columns keep their positional meaning below.
+  const col = {};
+  if (hasHeader) header.forEach((h, i) => { if (!(h in col)) col[h] = i; });
   const imported = [];
   let skipped = 0;
   for (const r of data) {
     // New format: type,title,amount,currency,category,date.
     // Old 5-column files (no currency) still import as PKR.
-    const [rawType, title, amount, rawCurrency, maybeCategory, maybeDate] = r.map((v) => (v || "").trim());
+    const cells = r.map((v) => (v || "").trim());
+    const [rawType, title, amount, rawCurrency, maybeCategory, maybeDate] = hasHeader
+      ? ["type", "title", "amount", "currency", "category", "date"]
+          .map((name) => (name in col ? cells[col[name]] || "" : ""))
+      : cells;
+    // With a header, a missing currency column means PKR (like the old
+    // 5-column files), not that the category cell is the currency.
+    const hasCurrencyCol = hasHeader ? "currency" in col : r.length >= 6;
     // Other tools export "Expense" / "usd" as readily as "expense" /
     // "USD" — case alone shouldn't make a good row invalid.
-    const type = rawType.toLowerCase();
-    const maybeCurrency = rawCurrency.toUpperCase();
-    const hasCurrency = r.length >= 6;
+    const type = (rawType || "").toLowerCase();
+    const maybeCurrency = (rawCurrency || "").toUpperCase();
+    const hasCurrency = hasCurrencyCol;
     // A 6-column row that names a currency the app doesn't know (GBP,
     // say) is skipped, not silently imported as PKR — storing "GBP 100"
     // as Rs 100 would misstate the amount with no trace of it. An empty
     // currency cell still means PKR, like the old 5-column files.
     if (hasCurrency && maybeCurrency && !CURRENCIES[maybeCurrency]) { skipped++; continue; }
     const currency = hasCurrency && CURRENCIES[maybeCurrency] ? maybeCurrency : "PKR";
-    const category = canonicalCategory(hasCurrency ? maybeCategory : rawCurrency);
-    const date = normalizeDateStr(hasCurrency ? maybeDate : maybeCategory);
+    const category = canonicalCategory(
+      hasHeader || hasCurrency ? maybeCategory : rawCurrency);
+    const date = normalizeDateStr(
+      hasHeader || hasCurrency ? maybeDate : maybeCategory);
     const amt = parseAmount(amount);
     if ((type !== "income" && type !== "expense") || !title || !(amt > 0)
         || !date) { skipped++; continue; }
