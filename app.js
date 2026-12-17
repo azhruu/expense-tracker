@@ -839,10 +839,16 @@ function toCSV(rows) {
   return lines.join("\n") + "\n";
 }
 
-/* Minimal RFC 4180-style parser: quoted fields, doubled quotes, CRLF. */
+/* Minimal RFC 4180-style parser: quoted fields, doubled quotes, CRLF.
+   A quote only opens a quoted field at the very start of a field, as
+   RFC 4180 has it. A quote in the middle of an unquoted field is just
+   a character: a title like 5" nail from another tool used to flip
+   the parser into quoted mode, swallowing every comma and newline
+   after it -- the whole rest of the file landed in one field and
+   every row after it was lost. */
 function parseCSV(text) {
   const rows = [];
-  let row = [], field = "", quoted = false;
+  let row = [], field = "", quoted = false, atFieldStart = true;
   for (let i = 0; i < text.length; i++) {
     const c = text[i];
     if (quoted) {
@@ -850,14 +856,14 @@ function parseCSV(text) {
         if (text[i + 1] === '"') { field += '"'; i++; }
         else quoted = false;
       } else field += c;
-    } else if (c === '"') quoted = true;
-    else if (c === ",") { row.push(field); field = ""; }
+    } else if (c === '"' && atFieldStart) { quoted = true; atFieldStart = false; }
+    else if (c === ",") { row.push(field); field = ""; atFieldStart = true; }
     else if (c === "\n" || c === "\r") {
       if (c === "\r" && text[i + 1] === "\n") i++;
-      row.push(field); field = "";
+      row.push(field); field = ""; atFieldStart = true;
       if (row.length > 1 || row[0] !== "") rows.push(row);
       row = [];
-    } else field += c;
+    } else { field += c; atFieldStart = false; }
   }
   if (field !== "" || row.length) { row.push(field); rows.push(row); }
   return rows;
