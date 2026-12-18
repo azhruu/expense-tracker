@@ -904,6 +904,38 @@ function canonicalCategory(name) {
   return hit || String(name || "").trim();
 }
 
+/* Pure helper (DOM-free, unit-testable in node): the categories used by
+   `list` that aren't in `known`, sorted and de-duplicated. A CSV import
+   can bring in a category the app doesn't ship with ("Pets", say);
+   those rows used to be unfilterable, couldn't get a budget, and --
+   worse -- editing one blanked its category, because the edit form's
+   <select> had no matching <option> to set. */
+function customCategories(list, known) {
+  const seen = new Set();
+  for (const x of list || []) {
+    const c = String((x && x.category) || "").trim();
+    if (c && !(known || []).includes(c)) seen.add(c);
+  }
+  return [...seen].sort();
+}
+
+/* Add any custom category in use to every category <select> (entry and
+   recurring forms, history filter, budgets), so it can be picked,
+   filtered and budgeted like a built-in one, and editing an entry
+   that carries it keeps it. Options are only ever added during a
+   session; a reload re-syncs from the stored entries. */
+function syncCustomCategoryOptions() {
+  const custom = customCategories(entries.concat(recurring), CATEGORIES);
+  if (!custom.length) return;
+  for (const id of ["category", "categoryFilter", "budgetCategory", "recCategory"]) {
+    const select = $(id);
+    for (const c of custom) {
+      if (![...select.options].some((o) => o.value === c))
+        select.appendChild(new Option(c, c));
+    }
+  }
+}
+
 /* Pure helper (DOM-free, unit-testable in node): parse a CSV amount
    strictly, or NaN when it isn't a plain number. parseFloat alone
    silently truncated a thousands-separated amount -- a quoted
@@ -1224,6 +1256,7 @@ function printReport() {
 /* --- end print-friendly monthly report --- */
 
 function render() {
+  syncCustomCategoryOptions();
   const month = thisMonth();
   const monthEntries = entries.filter((x) => x.date.startsWith(month));
   const income = monthEntries.filter((x) => x.type === "income").reduce((s, x) => s + entryPKR(x), 0);
