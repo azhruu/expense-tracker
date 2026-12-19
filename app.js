@@ -27,6 +27,15 @@ function load() {
 }
 function save() { localStorage.setItem(KEY, JSON.stringify(entries)); }
 
+/* Pure helper (DOM-free, unit-testable in node): an amount the app can
+   actually store. `amount > 0` alone let Infinity through — a CSV row
+   with amount "1e999" (or a 400-digit number) parses to Infinity,
+   which JSON.stringify saves as null, so the entry came back from
+   localStorage with amount null and every total turned NaN. */
+function isValidAmount(n) {
+  return Number.isFinite(n) && n > 0;
+}
+
 /* --- Monthly budgets per category --- */
 const BUDGET_KEY = "expense-tracker-budgets-v1";
 let budgets = loadBudgets();
@@ -50,7 +59,7 @@ function setBudget(e) {
   e.preventDefault();
   const category = $("budgetCategory").value;
   const limit = parseFloat($("budgetAmount").value);
-  if (!category || !(limit > 0)) return;
+  if (!category || !isValidAmount(limit)) return;
   budgets[category] = toPKR(limit, displayCurrency); // store in PKR
   saveBudgets();
   $("budgetForm").reset();
@@ -307,7 +316,7 @@ function addRecurring(e) {
     category: $("recCategory").value,
     day: parseInt($("recDay").value, 10),
   };
-  if (!fields.title || !(fields.amount > 0) || !(fields.day >= 1 && fields.day <= 31)) return;
+  if (!fields.title || !isValidAmount(fields.amount) || !(fields.day >= 1 && fields.day <= 31)) return;
   if (editingRecurringId !== null) {
     recurring = applyRecurringEdit(recurring, editingRecurringId, fields);
     saveRecurring();
@@ -450,7 +459,7 @@ function addEntry(e) {
     category: $("category").value,
     date: $("date").value,
   };
-  if (!fields.title || !(fields.amount > 0) || !fields.date) return;
+  if (!fields.title || !isValidAmount(fields.amount) || !fields.date) return;
   // Check the budget before adding: month entries excluding the one
   // being edited, so an edit doesn't count its old amount twice.
   const check = budgetCheckForEntry(budgets,
@@ -994,7 +1003,7 @@ function parseEntriesCSV(text) {
     const date = normalizeDateStr(
       hasHeader || hasCurrency ? maybeDate : maybeCategory);
     const amt = parseAmount(amount);
-    if ((type !== "income" && type !== "expense") || !title || !(amt > 0)
+    if ((type !== "income" && type !== "expense") || !title || !isValidAmount(amt)
         || !date) { skipped++; continue; }
     imported.push({ id: Date.now() + imported.length, type, title, amount: amt,
                     currency, category: category || "Other", date });
