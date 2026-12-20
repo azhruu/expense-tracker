@@ -21,9 +21,60 @@ function rememberIds(list) {
   for (const x of list) if (x.id > lastId) lastId = x.id;
 }
 
+/* Pure helper (DOM-free, unit-testable in node): the usable entries in
+   a stored list. Rejecting bad amounts at entry time (isValidAmount)
+   stops new corruption, but a row already saved with amount null --
+   what JSON.stringify made of an Infinity amount before that check
+   existed -- stayed in localStorage forever, turning every total NaN
+   on every load; a row with no date crashed render() outright on
+   x.date.startsWith. So loading now drops rows the app cannot use
+   (not an object, unknown type, empty title, amount not a finite
+   number above 0, impossible date, a currency the app doesn't know
+   -- the same call CSV import makes, rather than misstating it as
+   PKR) and repairs what it safely can: a numeric-string amount
+   becomes a number, an unpadded date is normalised, a missing
+   category becomes "Other", a missing currency means PKR (older
+   entries), and a missing or duplicate id gets a fresh one above
+   every id already present, so edit/delete can never hit two rows.
+   Extra fields (sample, recurringId) are kept as they are. */
+function sanitizeEntries(list) {
+  if (!Array.isArray(list)) return [];
+  const cleaned = [];
+  for (const x of list) {
+    if (!x || typeof x !== "object") continue;
+    if (x.type !== "income" && x.type !== "expense") continue;
+    const title = typeof x.title === "string" ? x.title.trim() : "";
+    const amount = Number(x.amount);
+    const date = normalizeDateStr(x.date);
+    const currency = typeof x.currency === "string" && x.currency
+      ? x.currency.toUpperCase() : "PKR";
+    if (!title || !isValidAmount(amount) || !date) continue;
+    if (currency !== "PKR" && currency !== "USD" && currency !== "EUR") continue;
+    const category = typeof x.category === "string" && x.category.trim()
+      ? x.category.trim() : "Other";
+    cleaned.push({ ...x, type: x.type, title, amount, currency, category, date });
+  }
+  let maxId = 0;
+  for (const x of cleaned)
+    if (Number.isFinite(x.id) && x.id > maxId) maxId = x.id;
+  const seen = new Set();
+  for (const x of cleaned) {
+    if (!Number.isFinite(x.id) || x.id <= 0 || seen.has(x.id)) x.id = ++maxId;
+    seen.add(x.id);
+  }
+  return cleaned;
+}
+
 function load() {
-  try { return JSON.parse(localStorage.getItem(KEY)) || []; }
-  catch { return []; }
+  try {
+    const raw = localStorage.getItem(KEY);
+    const cleaned = sanitizeEntries(JSON.parse(raw));
+    // Write the cleaned list back, so a corrupted row is gone for
+    // good instead of being re-dropped (and re-counted) every load.
+    if (raw !== null && JSON.stringify(cleaned) !== raw)
+      localStorage.setItem(KEY, JSON.stringify(cleaned));
+    return cleaned;
+  } catch { return []; }
 }
 function save() { localStorage.setItem(KEY, JSON.stringify(entries)); }
 

@@ -26,7 +26,7 @@
 - 🖨 Print-friendly monthly report — one click builds a clean printable summary of the selected month (totals, spending by category, budget status and the full entry list); the app itself stays hidden on paper
 - 🛡️ Delete confirmation — deleting an entry, a recurring entry or a budget asks first, so a stray click can't wipe a row (or a limit)
 - 🗑️ Clear all entries — one button wipes the whole tracker for a fresh start, after a confirmation dialog (sample data included); cancelling leaves everything untouched
-- 💾 Automatic persistence in `localStorage` — refresh-proof
+- 💾 Automatic persistence in `localStorage` — refresh-proof; a stored row the app can't use (a null amount left by an old bug, an impossible date, an unknown currency) is dropped on load instead of turning every total NaN or breaking the page, while repairable rows (numeric-string amounts, unpadded dates, duplicate ids) are fixed up and saved back
 - 🌑 Dark/light theme toggle — header button switches the whole UI (including chart colours), saved in `localStorage`, and follows your OS preference on first visit
 - 🌑 Clean dark UI, mobile-friendly
 
