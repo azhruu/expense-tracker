@@ -91,9 +91,36 @@ function isValidAmount(n) {
 const BUDGET_KEY = "expense-tracker-budgets-v1";
 let budgets = loadBudgets();
 
+/* Pure helper (DOM-free, unit-testable in node): the usable budgets in
+   a stored map, category -> monthly limit in PKR. Entries are
+   sanitised on load (sanitizeEntries) but budgets were not: a limit
+   saved as null (what JSON made of an Infinity before isValidAmount)
+   rendered as "Rs NaN" forever, and a stored value that was not a
+   plain object at all (an array, a string) made every later
+   budgets[category] write land somewhere renderBudgets never reads.
+   So loading now drops limits that are not a finite number above 0
+   and categories that are blank, repairs a numeric-string limit and
+   a padded category name, and writes the cleaned map back. */
+function sanitizeBudgets(map) {
+  if (!map || typeof map !== "object" || Array.isArray(map)) return {};
+  const cleaned = {};
+  for (const [category, limit] of Object.entries(map)) {
+    const name = category.trim();
+    const value = Number(limit);
+    if (!name || !isValidAmount(value)) continue;
+    cleaned[name] = value;
+  }
+  return cleaned;
+}
+
 function loadBudgets() {
-  try { return JSON.parse(localStorage.getItem(BUDGET_KEY)) || {}; }
-  catch { return {}; }
+  try {
+    const raw = localStorage.getItem(BUDGET_KEY);
+    const cleaned = sanitizeBudgets(JSON.parse(raw));
+    if (raw !== null && JSON.stringify(cleaned) !== raw)
+      localStorage.setItem(BUDGET_KEY, JSON.stringify(cleaned));
+    return cleaned;
+  } catch { return {}; }
 }
 function saveBudgets() { localStorage.setItem(BUDGET_KEY, JSON.stringify(budgets)); }
 
@@ -314,13 +341,81 @@ let recurring = loadRecurring();
 let recurringApplied = loadRecurringApplied();
 rememberIds(entries.concat(recurring));
 
+/* Pure helpers (DOM-free, unit-testable in node): the usable recurring
+   entries and applied-months record in what was stored. Like budgets,
+   these were loaded raw while history entries were sanitised, and a
+   corrupted recurring row is worse than a corrupted history row: a
+   null amount was copied into a fresh history entry every month, a
+   non-array list crashed dueRecurring/renderRecurring outright, and
+   an applied record whose value was a string made .includes() match
+   substrings (so a month could look applied when it was not) while
+   .push() on it crashed applyRecurring. So loading now drops rows
+   the app cannot use (not an object, unknown type, empty title,
+   amount not a finite number above 0, unknown currency), repairs
+   what it safely can (numeric-string amount, missing category or
+   currency, a day outside 1-31 clamped the way
+   recurringDateForMonth already clamps it, missing or duplicate ids
+   given fresh ones), keeps only real YYYY-MM months in the applied
+   record, de-duplicated, and writes the cleaned values back. */
+function sanitizeRecurring(list) {
+  if (!Array.isArray(list)) return [];
+  const cleaned = [];
+  for (const x of list) {
+    if (!x || typeof x !== "object") continue;
+    if (x.type !== "income" && x.type !== "expense") continue;
+    const title = typeof x.title === "string" ? x.title.trim() : "";
+    const amount = Number(x.amount);
+    const currency = typeof x.currency === "string" && x.currency
+      ? x.currency.toUpperCase() : "PKR";
+    if (!title || !isValidAmount(amount)) continue;
+    if (currency !== "PKR" && currency !== "USD" && currency !== "EUR") continue;
+    const category = typeof x.category === "string" && x.category.trim()
+      ? x.category.trim() : "Other";
+    const rawDay = Math.trunc(Number(x.day));
+    const day = Number.isFinite(rawDay)
+      ? Math.min(31, Math.max(1, rawDay)) : 1;
+    cleaned.push({ ...x, type: x.type, title, amount, currency, category, day });
+  }
+  let maxId = 0;
+  for (const x of cleaned)
+    if (Number.isFinite(x.id) && x.id > maxId) maxId = x.id;
+  const seen = new Set();
+  for (const x of cleaned) {
+    if (!Number.isFinite(x.id) || x.id <= 0 || seen.has(x.id)) x.id = ++maxId;
+    seen.add(x.id);
+  }
+  return cleaned;
+}
+
+function sanitizeRecurringApplied(map) {
+  if (!map || typeof map !== "object" || Array.isArray(map)) return {};
+  const cleaned = {};
+  for (const [id, months] of Object.entries(map)) {
+    if (!Array.isArray(months)) continue;
+    const kept = [...new Set(months.filter((m) =>
+      typeof m === "string" && /^\d{4}-(0[1-9]|1[0-2])$/.test(m)))];
+    if (kept.length) cleaned[id] = kept;
+  }
+  return cleaned;
+}
+
 function loadRecurring() {
-  try { return JSON.parse(localStorage.getItem(RECURRING_KEY)) || []; }
-  catch { return []; }
+  try {
+    const raw = localStorage.getItem(RECURRING_KEY);
+    const cleaned = sanitizeRecurring(JSON.parse(raw));
+    if (raw !== null && JSON.stringify(cleaned) !== raw)
+      localStorage.setItem(RECURRING_KEY, JSON.stringify(cleaned));
+    return cleaned;
+  } catch { return []; }
 }
 function loadRecurringApplied() {
-  try { return JSON.parse(localStorage.getItem(REC_APPLIED_KEY)) || {}; }
-  catch { return {}; }
+  try {
+    const raw = localStorage.getItem(REC_APPLIED_KEY);
+    const cleaned = sanitizeRecurringApplied(JSON.parse(raw));
+    if (raw !== null && JSON.stringify(cleaned) !== raw)
+      localStorage.setItem(REC_APPLIED_KEY, JSON.stringify(cleaned));
+    return cleaned;
+  } catch { return {}; }
 }
 function saveRecurring() { localStorage.setItem(RECURRING_KEY, JSON.stringify(recurring)); }
 function saveRecurringApplied() { localStorage.setItem(REC_APPLIED_KEY, JSON.stringify(recurringApplied)); }
