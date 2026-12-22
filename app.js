@@ -1410,6 +1410,23 @@ function printReport() {
 }
 /* --- end print-friendly monthly report --- */
 
+/* Pure helper (DOM-free, unit-testable in node): text safe to put
+   inside an innerHTML template. History rows build their markup as a
+   string and set the title with textContent, but the category was
+   interpolated raw -- and a category can come straight from a CSV
+   import (kept exactly as written when it isn't a built-in one), so
+   a category like <img src=x onerror=...> would run as markup in
+   the page instead of showing as a name. Escape it (and the date,
+   for the same reason) so both always render as plain text. */
+function escapeHtml(text) {
+  return String(text)
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;")
+    .replace(/'/g, "&#39;");
+}
+
 function render() {
   syncCustomCategoryOptions();
   const month = thisMonth();
@@ -1436,7 +1453,7 @@ function render() {
     const li = document.createElement("li");
     const note = originalAmountNote(x);
     li.innerHTML =
-      `<div class="entry-main"><span></span><small>${x.date} · ${x.category}</small></div>` +
+      `<div class="entry-main"><span></span><small>${escapeHtml(x.date)} · ${escapeHtml(x.category)}</small></div>` +
       `<div><span class="amt ${x.type === "income" ? "in" : "out"}">${x.type === "income" ? "+" : "−"} ${fmt(entryPKR(x))}${note ? " (" + note + ")" : ""}</span>` +
       `<button class="dup" title="Duplicate">⧉</button><button class="edit" title="Edit">✎</button><button class="del" title="Delete">✕</button></div>`;
     li.querySelector(".entry-main span").textContent = x.title;
