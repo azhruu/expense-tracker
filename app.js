@@ -100,10 +100,14 @@ let budgets = loadBudgets();
    budgets[category] write land somewhere renderBudgets never reads.
    So loading now drops limits that are not a finite number above 0
    and categories that are blank, repairs a numeric-string limit and
-   a padded category name, and writes the cleaned map back. */
+   a padded category name, and writes the cleaned map back. The map
+   has no prototype: a custom category can be named anything a CSV
+   import carries, and on a plain object budgets["__proto__"] = 5000
+   is silently swallowed by the prototype setter (the budget never
+   saves), while budgets["toString"] reads back as a function. */
 function sanitizeBudgets(map) {
-  if (!map || typeof map !== "object" || Array.isArray(map)) return {};
-  const cleaned = {};
+  if (!map || typeof map !== "object" || Array.isArray(map)) return Object.create(null);
+  const cleaned = Object.create(null);
   for (const [category, limit] of Object.entries(map)) {
     const name = category.trim();
     const value = Number(limit);
@@ -120,7 +124,7 @@ function loadBudgets() {
     if (raw !== null && JSON.stringify(cleaned) !== raw)
       localStorage.setItem(BUDGET_KEY, JSON.stringify(cleaned));
     return cleaned;
-  } catch { return {}; }
+  } catch { return Object.create(null); }
 }
 function saveBudgets() { localStorage.setItem(BUDGET_KEY, JSON.stringify(budgets)); }
 
@@ -152,7 +156,10 @@ function setBudget(e) {
 function budgetCheckForEntry(budgetMap, monthEntries, entry, monthStr) {
   if (!entry || entry.type !== "expense") return null;
   if (!entry.date || !String(entry.date).startsWith(monthStr)) return null;
-  const limit = (budgetMap || {})[entry.category];
+  // Own property only: on a plain map, a category named "toString"
+  // would otherwise read back as the inherited function.
+  const limit = budgetMap && Object.prototype.hasOwnProperty.call(budgetMap, entry.category)
+    ? budgetMap[entry.category] : undefined;
   if (!(limit > 0)) return null;
   const spent = monthEntries
     .filter((x) => x.type === "expense" && x.category === entry.category
@@ -1337,7 +1344,9 @@ function buildReport(list, budgetMap, monthStr) {
   const rows = list.filter((x) => x.date && x.date.startsWith(monthStr))
     .slice().sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : 0));
   let income = 0, expenses = 0;
-  const byCat = {};
+  // No prototype, so a category named "__proto__" or "toString" is a
+  // normal key instead of vanishing or reading as an inherited value.
+  const byCat = Object.create(null);
   for (const x of rows) {
     const v = entryPKR(x);
     if (x.type === "income") income += v;
@@ -1472,7 +1481,7 @@ function drawChart(monthEntries) {
   const canvas = $("chart");
   const ctx = canvas.getContext("2d");
   ctx.clearRect(0, 0, canvas.width, canvas.height);
-  const byCat = {};
+  const byCat = Object.create(null); // "__proto__"/"toString" categories stay normal keys
   for (const x of monthEntries)
     if (x.type === "expense") byCat[x.category] = (byCat[x.category] || 0) + entryPKR(x);
   const cats = Object.entries(byCat).sort((a, b) => b[1] - a[1]);
