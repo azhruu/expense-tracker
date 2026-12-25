@@ -235,20 +235,33 @@ const CURRENCIES = {
 const CURRENCY_KEY = "expense-tracker-currency-v1";
 let displayCurrency = loadCurrency();
 
+/* Pure helper (DOM-free, unit-testable in node): true only for a
+   currency the app actually ships. A plain CURRENCIES[code] lookup
+   also answers for names inherited from Object.prototype --
+   "toString", "constructor", "hasOwnProperty" -- so a stored display
+   currency of "toString" (corrupted storage, another tool sharing
+   the key) passed the old check, and every amount then formatted
+   with an undefined symbol ("undefined 1,000") while the currency
+   select showed nothing selected. Own properties only, the same
+   call budgetCheckForEntry makes for category names. */
+function isKnownCurrency(code) {
+  return Object.prototype.hasOwnProperty.call(CURRENCIES, code);
+}
+
 function loadCurrency() {
   try {
     const c = localStorage.getItem(CURRENCY_KEY);
-    return CURRENCIES[c] ? c : "PKR";
+    return isKnownCurrency(c) ? c : "PKR";
   } catch { return "PKR"; }
 }
 function saveCurrency() { localStorage.setItem(CURRENCY_KEY, displayCurrency); }
 
 /* Pure helpers (DOM-free, unit-testable in node). */
 function toPKR(amount, currency) {
-  return amount * (CURRENCIES[currency] || CURRENCIES.PKR).rate;
+  return amount * (isKnownCurrency(currency) ? CURRENCIES[currency] : CURRENCIES.PKR).rate;
 }
 function fromPKR(pkr, currency) {
-  return pkr / (CURRENCIES[currency] || CURRENCIES.PKR).rate;
+  return pkr / (isKnownCurrency(currency) ? CURRENCIES[currency] : CURRENCIES.PKR).rate;
 }
 function entryPKR(x) { return toPKR(x.amount, x.currency || "PKR"); }
 
@@ -268,13 +281,13 @@ function originalAmountNote(x) {
    small amount never rounds away to nothing (Rs 100 used to show as
    "$ 0" in USD, and Rs 1000 as "$ 4" instead of "$ 3.6"). */
 const fmt = (n) => {
-  const c = CURRENCIES[displayCurrency];
+  const c = isKnownCurrency(displayCurrency) ? CURRENCIES[displayCurrency] : CURRENCIES.PKR;
   return c.symbol + " " + fromPKR(n, displayCurrency)
     .toLocaleString("en-US", { maximumFractionDigits: 2 });
 };
 
 function setCurrency(code) {
-  if (!CURRENCIES[code]) return;
+  if (!isKnownCurrency(code)) return;
   displayCurrency = code;
   saveCurrency();
   $("currencySelect").value = code;
@@ -283,7 +296,7 @@ function setCurrency(code) {
 }
 
 function updateCurrencyPlaceholders() {
-  const sym = CURRENCIES[displayCurrency].symbol;
+  const sym = (isKnownCurrency(displayCurrency) ? CURRENCIES[displayCurrency] : CURRENCIES.PKR).symbol;
   $("amount").placeholder = "Amount (" + sym + ")";
   $("budgetAmount").placeholder = "Monthly limit (" + sym + ")";
   $("recAmount").placeholder = "Amount (" + sym + ")";
@@ -1149,8 +1162,8 @@ function parseEntriesCSV(text) {
     // say) is skipped, not silently imported as PKR — storing "GBP 100"
     // as Rs 100 would misstate the amount with no trace of it. An empty
     // currency cell still means PKR, like the old 5-column files.
-    if (hasCurrency && maybeCurrency && !CURRENCIES[maybeCurrency]) { skipped++; continue; }
-    const currency = hasCurrency && CURRENCIES[maybeCurrency] ? maybeCurrency : "PKR";
+    if (hasCurrency && maybeCurrency && !isKnownCurrency(maybeCurrency)) { skipped++; continue; }
+    const currency = hasCurrency && isKnownCurrency(maybeCurrency) ? maybeCurrency : "PKR";
     const category = canonicalCategory(
       hasHeader || hasCurrency ? maybeCategory : rawCurrency);
     const date = normalizeDateStr(
