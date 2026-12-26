@@ -1002,9 +1002,34 @@ function clearSampleData(ask) {
 /* --- end sample data --- */
 
 /* --- CSV export / import --- */
+
+/* Pure helper (DOM-free, unit-testable in node): one CSV field, safe
+   to open in a spreadsheet. Quoting handles commas, quotes and line
+   breaks (a bare \r included: unquoted, it would split the row on
+   re-import just like a \n). The leading apostrophe handles the
+   other spreadsheet trap: a title or category starting with =, +,
+   - or @ -- "=HYPERLINK(...)" from an imported file, say -- is read
+   as a formula when the export is opened in Excel or Sheets, not
+   as text. Prefixing ' forces text; parseEntriesCSV strips that
+   one apostrophe back off, so our own export re-imports as the
+   same entry (and dedupe still recognises it) instead of landing
+   as a second row with a stray quote in its title. Amounts are
+   always positive and dates start with a digit, so only titles and
+   categories ever gain the prefix. */
 function csvEscape(v) {
-  const s = String(v);
-  return /[",\n]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s;
+  let s = String(v);
+  if (/^[=+\-@]/.test(s)) s = "'" + s;
+  return /[",\n\r]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s;
+}
+
+/* Pure helper (DOM-free, unit-testable in node): undo csvEscape's
+   formula guard -- drop a leading apostrophe only when what follows
+   is a character a spreadsheet would read as a formula start, so a
+   title that genuinely begins with an apostrophe ("'Twas the
+   night") keeps it. */
+function csvUnguard(s) {
+  const t = String(s || "");
+  return /^'[=+\-@]/.test(t) ? t.slice(1) : t;
 }
 
 function toCSV(rows) {
@@ -1146,7 +1171,7 @@ function parseEntriesCSV(text) {
     // New format: type,title,amount,currency,category,date.
     // Old 5-column files (no currency) still import as PKR.
     const cells = r.map((v) => (v || "").trim());
-    const [rawType, title, amount, rawCurrency, maybeCategory, maybeDate] = hasHeader
+    const [rawType, rawTitle, amount, rawCurrency, maybeCategory, maybeDate] = hasHeader
       ? ["type", "title", "amount", "currency", "category", "date"]
           .map((name) => (name in col ? cells[col[name]] || "" : ""))
       : cells;
@@ -1156,6 +1181,7 @@ function parseEntriesCSV(text) {
     // Other tools export "Expense" / "usd" as readily as "expense" /
     // "USD" — case alone shouldn't make a good row invalid.
     const type = (rawType || "").toLowerCase();
+    const title = csvUnguard(rawTitle);
     const maybeCurrency = (rawCurrency || "").toUpperCase();
     const hasCurrency = hasCurrencyCol;
     // A 6-column row that names a currency the app doesn't know (GBP,
@@ -1164,8 +1190,8 @@ function parseEntriesCSV(text) {
     // currency cell still means PKR, like the old 5-column files.
     if (hasCurrency && maybeCurrency && !isKnownCurrency(maybeCurrency)) { skipped++; continue; }
     const currency = hasCurrency && isKnownCurrency(maybeCurrency) ? maybeCurrency : "PKR";
-    const category = canonicalCategory(
-      hasHeader || hasCurrency ? maybeCategory : rawCurrency);
+    const category = canonicalCategory(csvUnguard(
+      hasHeader || hasCurrency ? maybeCategory : rawCurrency));
     const date = normalizeDateStr(
       hasHeader || hasCurrency ? maybeDate : maybeCategory);
     const amt = parseAmount(amount);
