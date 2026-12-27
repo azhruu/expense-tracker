@@ -4,6 +4,37 @@
 const KEY = "expense-tracker-entries-v1";
 const $ = (id) => document.getElementById(id);
 
+/* Saving must never crash the app. localStorage.setItem throws when
+   the storage is full or blocked (private mode, a browser policy),
+   and every save used to call it bare: adding an entry then died
+   halfway -- the entry was in memory but never rendered, and the
+   next reload lost it with no explanation. Worse, the load-time
+   write-back of cleaned data sat inside load()'s try, so a failed
+   write-back was caught as if the stored data itself was unreadable
+   and the whole list came back empty. So every write now goes
+   through storeValue(): tryStore() is the pure, DOM-free core (true
+   when the value landed), and a failure is remembered per key and
+   shown in #storageWarn until a later save of that key succeeds --
+   the change stays on screen, and the warning says plainly that it
+   may not survive a reload. */
+function tryStore(storage, key, value) {
+  try { storage.setItem(key, value); return true; }
+  catch { return false; }
+}
+const storageFailures = new Set();
+function storeValue(key, value) {
+  let ok = false;
+  try { ok = tryStore(localStorage, key, value); } catch { ok = false; }
+  if (ok) storageFailures.delete(key); else storageFailures.add(key);
+  const el = typeof document !== "undefined" && document.getElementById("storageWarn");
+  if (el) el.textContent = storageFailures.size
+    ? "\u26a0\ufe0f Couldn't save to this browser's storage (it may be full or blocked) "
+      + "\u2014 changes are kept on screen but may not survive a reload. "
+      + "Export a CSV to keep a copy."
+    : "";
+  return ok;
+}
+
 let entries = load();
 
 /* Entry ids must be unique: two entries created in the same millisecond
@@ -72,11 +103,11 @@ function load() {
     // Write the cleaned list back, so a corrupted row is gone for
     // good instead of being re-dropped (and re-counted) every load.
     if (raw !== null && JSON.stringify(cleaned) !== raw)
-      localStorage.setItem(KEY, JSON.stringify(cleaned));
+      storeValue(KEY, JSON.stringify(cleaned));
     return cleaned;
   } catch { return []; }
 }
-function save() { localStorage.setItem(KEY, JSON.stringify(entries)); }
+function save() { storeValue(KEY, JSON.stringify(entries)); }
 
 /* Pure helper (DOM-free, unit-testable in node): an amount the app can
    actually store. `amount > 0` alone let Infinity through — a CSV row
@@ -122,11 +153,11 @@ function loadBudgets() {
     const raw = localStorage.getItem(BUDGET_KEY);
     const cleaned = sanitizeBudgets(JSON.parse(raw));
     if (raw !== null && JSON.stringify(cleaned) !== raw)
-      localStorage.setItem(BUDGET_KEY, JSON.stringify(cleaned));
+      storeValue(BUDGET_KEY, JSON.stringify(cleaned));
     return cleaned;
   } catch { return Object.create(null); }
 }
-function saveBudgets() { localStorage.setItem(BUDGET_KEY, JSON.stringify(budgets)); }
+function saveBudgets() { storeValue(BUDGET_KEY, JSON.stringify(budgets)); }
 
 /* Pure helper (kept DOM-free so it can be unit-tested in node). */
 function budgetProgress(spent, limit) {
@@ -254,7 +285,7 @@ function loadCurrency() {
     return isKnownCurrency(c) ? c : "PKR";
   } catch { return "PKR"; }
 }
-function saveCurrency() { localStorage.setItem(CURRENCY_KEY, displayCurrency); }
+function saveCurrency() { storeValue(CURRENCY_KEY, displayCurrency); }
 
 /* Pure helpers (DOM-free, unit-testable in node). */
 function toPKR(amount, currency) {
@@ -335,7 +366,7 @@ function applyTheme() {
 
 function toggleTheme() {
   theme = theme === "dark" ? "light" : "dark";
-  try { localStorage.setItem(THEME_KEY, theme); } catch { /* ignore */ }
+  storeValue(THEME_KEY, theme);
   applyTheme();
   render(); // redraw the charts with the new theme colours
 }
@@ -424,7 +455,7 @@ function loadRecurring() {
     const raw = localStorage.getItem(RECURRING_KEY);
     const cleaned = sanitizeRecurring(JSON.parse(raw));
     if (raw !== null && JSON.stringify(cleaned) !== raw)
-      localStorage.setItem(RECURRING_KEY, JSON.stringify(cleaned));
+      storeValue(RECURRING_KEY, JSON.stringify(cleaned));
     return cleaned;
   } catch { return []; }
 }
@@ -433,12 +464,12 @@ function loadRecurringApplied() {
     const raw = localStorage.getItem(REC_APPLIED_KEY);
     const cleaned = sanitizeRecurringApplied(JSON.parse(raw));
     if (raw !== null && JSON.stringify(cleaned) !== raw)
-      localStorage.setItem(REC_APPLIED_KEY, JSON.stringify(cleaned));
+      storeValue(REC_APPLIED_KEY, JSON.stringify(cleaned));
     return cleaned;
   } catch { return {}; }
 }
-function saveRecurring() { localStorage.setItem(RECURRING_KEY, JSON.stringify(recurring)); }
-function saveRecurringApplied() { localStorage.setItem(REC_APPLIED_KEY, JSON.stringify(recurringApplied)); }
+function saveRecurring() { storeValue(RECURRING_KEY, JSON.stringify(recurring)); }
+function saveRecurringApplied() { storeValue(REC_APPLIED_KEY, JSON.stringify(recurringApplied)); }
 
 /* Pure helpers (DOM-free, unit-testable in node). */
 function daysInMonth(monthStr) {
