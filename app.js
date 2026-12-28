@@ -326,11 +326,28 @@ function setCurrency(code) {
   render();
 }
 
+/* Pure helper (DOM-free, unit-testable in node): the placeholder for
+   an amount field entered in `currency` -- its own symbol, with the
+   same PKR fallback as everywhere else for a code the app doesn't
+   ship. */
+function amountPlaceholder(currency) {
+  const c = isKnownCurrency(currency) ? CURRENCIES[currency] : CURRENCIES.PKR;
+  return "Amount (" + c.symbol + ")";
+}
+
+/* Each amount field is labelled with the currency its amount is
+   actually entered in. The entry and recurring amounts are typed in
+   the currency picked beside them, but their placeholders used to
+   follow the display currency: with PKR on display, picking USD for
+   an entry still left "Amount (Rs)" in the box, inviting a dollar
+   amount to be typed (and stored) as if it were rupees. Only the
+   budget limit is entered in the display currency (setBudget
+   converts it to PKR), so only its placeholder follows the display. */
 function updateCurrencyPlaceholders() {
+  $("amount").placeholder = amountPlaceholder($("currency").value);
+  $("recAmount").placeholder = amountPlaceholder($("recCurrency").value);
   const sym = (isKnownCurrency(displayCurrency) ? CURRENCIES[displayCurrency] : CURRENCIES.PKR).symbol;
-  $("amount").placeholder = "Amount (" + sym + ")";
   $("budgetAmount").placeholder = "Monthly limit (" + sym + ")";
-  $("recAmount").placeholder = "Amount (" + sym + ")";
 }
 /* --- end multi-currency --- */
 
@@ -585,6 +602,7 @@ function startRecurringEdit(id) {
   $("recDay").value = r.day;
   $("recSubmitBtn").textContent = "Save changes";
   $("cancelRecEditBtn").style.display = "";
+  updateCurrencyPlaceholders(); // the currency select was set, not picked
   $("recTitle").focus();
 }
 
@@ -594,6 +612,7 @@ function cancelRecurringEdit() {
   $("recDay").value = 1;
   $("recSubmitBtn").textContent = "Add recurring";
   $("cancelRecEditBtn").style.display = "none";
+  updateCurrencyPlaceholders(); // the form reset put the currency back to PKR
 }
 
 /* A recurring entry is worth as much as a history entry, so deleting one
@@ -752,6 +771,7 @@ function startEdit(id) {
   $("formTitle").textContent = "Edit entry";
   $("submitBtn").textContent = "Save changes";
   $("cancelEditBtn").style.display = "";
+  updateCurrencyPlaceholders(); // the currency select was set, not picked
   $("title").focus();
 }
 
@@ -763,6 +783,7 @@ function cancelEdit() {
   $("formTitle").textContent = "Add entry";
   $("submitBtn").textContent = "Add";
   $("cancelEditBtn").style.display = "none";
+  updateCurrencyPlaceholders(); // the form reset put the currency back to PKR
 }
 /* --- end edit --- */
 
@@ -1508,6 +1529,7 @@ function escapeHtml(text) {
 
 function render() {
   syncCustomCategoryOptions();
+  updateCurrencyPlaceholders();
   const month = thisMonth();
   const monthEntries = entries.filter((x) => x.date.startsWith(month));
   const income = monthEntries.filter((x) => x.type === "income").reduce((s, x) => s + entryPKR(x), 0);
@@ -1592,6 +1614,8 @@ $("searchInput").addEventListener("input", render);
 $("resetFiltersBtn").addEventListener("click", resetFilters);
 $("yearFilter").addEventListener("change", render);
 $("currencySelect").addEventListener("change", (e) => setCurrency(e.target.value));
+$("currency").addEventListener("change", updateCurrencyPlaceholders);
+$("recCurrency").addEventListener("change", updateCurrencyPlaceholders);
 $("themeToggle").addEventListener("click", toggleTheme);
 $("date").value = todayStr();
 $("monthFilter").value = thisMonth();
