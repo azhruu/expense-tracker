@@ -951,6 +951,66 @@ function renderHistorySummary(rows) {
 }
 /* --- end filtered-history summary --- */
 
+/* --- Month-over-month deltas on the summary cards ---
+   The income/expense cards only ever showed this month's total, so
+   whether spending was creeping up or coming down meant filtering to
+   last month and doing the maths by hand. Each card now carries a
+   small line comparing this month with the month before. */
+
+/* Pure helpers (DOM-free, unit-testable in node): the YYYY-MM before
+   a given month (January wraps to December of the year before), one
+   month's income or expense total in PKR, and the comparison line
+   for a card. A percentage needs a non-zero base, so a month with
+   nothing before it says so instead of dividing by zero; a change
+   under half a percent reads "about the same" rather than a rounded
+   "▲ 0%". Tone is "good"/"bad" from the card's point of view —
+   income up is good, expenses up is bad — and "" when there is
+   nothing to judge. */
+function previousMonthStr(monthStr) {
+  let year = parseInt(monthStr.slice(0, 4), 10);
+  let month = parseInt(monthStr.slice(5, 7), 10) - 1;
+  if (month === 0) { month = 12; year--; }
+  return year + "-" + String(month).padStart(2, "0");
+}
+
+function monthTypeTotal(list, monthStr, type) {
+  let total = 0;
+  for (const x of list)
+    if (x.type === type && x.date.startsWith(monthStr)) total += entryPKR(x);
+  return total;
+}
+
+function monthDelta(current, previous, prevLabel, upIsGood) {
+  if (previous === 0)
+    return current === 0
+      ? { text: "", tone: "" }
+      : { text: "new this month — nothing in " + prevLabel, tone: "" };
+  if (current === previous)
+    return { text: "same as " + prevLabel, tone: "" };
+  const up = current > previous;
+  const pct = Math.abs(current - previous) / previous * 100;
+  const amount = pct < 0.5 ? "about the same as " + prevLabel
+    : (up ? "▲ " : "▼ ") + Math.round(pct) + "% vs " + prevLabel;
+  return { text: amount, tone: up === upIsGood ? "good" : "bad" };
+}
+
+function renderMonthDeltas(month, income, expenses) {
+  const prev = previousMonthStr(month);
+  const prevLabel = MONTHS[parseInt(prev.slice(5, 7), 10) - 1];
+  const lines = [
+    ["incomeDelta", monthDelta(income,
+      monthTypeTotal(entries, prev, "income"), prevLabel, true)],
+    ["expensesDelta", monthDelta(expenses,
+      monthTypeTotal(entries, prev, "expense"), prevLabel, false)],
+  ];
+  for (const [id, delta] of lines) {
+    const el = $(id);
+    el.textContent = delta.text;
+    el.className = "delta" + (delta.tone ? " " + delta.tone : "");
+  }
+}
+/* --- end month-over-month deltas --- */
+
 /* --- Reset filters ---
    One click restores the filter controls to their defaults — empty
    search, the current month, all categories, newest first — so getting
@@ -1540,6 +1600,7 @@ function render() {
   $("balance").textContent = fmt(allIncome - allExpenses);
   $("income").textContent = fmt(income);
   $("expenses").textContent = fmt(expenses);
+  renderMonthDeltas(month, income, expenses);
 
   const list = $("entries");
   list.innerHTML = "";
