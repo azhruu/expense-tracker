@@ -1011,6 +1011,37 @@ function renderMonthDeltas(month, income, expenses) {
 }
 /* --- end month-over-month deltas --- */
 
+/* Pure helper (DOM-free, unit-testable in node): the savings-rate
+   line for the Balance card -- what share of this month's income
+   is still unspent. The balance itself is all-time, so without
+   this the month's saving (or overspending) has to be worked out
+   from the other two cards by hand. A percentage needs income to
+   divide by, so a month with spending but no income says so
+   instead of dividing by zero, and a rate under half a percent
+   reads "under 1%" rather than a rounded "0%". */
+function savingsRate(income, expenses) {
+  if (income <= 0)
+    return expenses > 0
+      ? { text: "no income this month yet", tone: "" }
+      : { text: "", tone: "" };
+  const saved = income - expenses;
+  if (saved === 0)
+    return { text: "spent exactly this month's income", tone: "" };
+  const pct = Math.abs(saved) / income * 100;
+  const amount = pct < 0.5 ? "under 1%" : Math.round(pct) + "%";
+  return saved > 0
+    ? { text: "saved " + amount + " of this month's income", tone: "good" }
+    : { text: "overspent by " + amount + " of this month's income", tone: "bad" };
+}
+
+function renderSavingsRate(income, expenses) {
+  const rate = savingsRate(income, expenses);
+  const el = $("savingsRate");
+  el.textContent = rate.text;
+  el.className = "delta" + (rate.tone ? " " + rate.tone : "");
+}
+/* --- end savings rate --- */
+
 /* --- Reset filters ---
    One click restores the filter controls to their defaults — empty
    search, the current month, all categories, newest first — so getting
@@ -1601,6 +1632,7 @@ function render() {
   $("income").textContent = fmt(income);
   $("expenses").textContent = fmt(expenses);
   renderMonthDeltas(month, income, expenses);
+  renderSavingsRate(income, expenses);
 
   const list = $("entries");
   list.innerHTML = "";
