@@ -1042,6 +1042,33 @@ function renderSavingsRate(income, expenses) {
 }
 /* --- end savings rate --- */
 
+/* Pure helper (DOM-free, unit-testable in node): the daily-spend pace
+   line for the Expenses card -- this month's spending averaged over
+   the days elapsed so far, and where that pace lands by month end.
+   The monthly total alone doesn't say whether it is a lot for the
+   5th or a little for the 25th; the pace does. Amounts come back in
+   PKR like every other total, formatted by the caller. No spending
+   yet means no line, and on the last day the projection is just the
+   total, so only the average is worth showing. */
+function dailySpendPace(expenses, dayOfMonth, daysInThisMonth) {
+  if (!(expenses > 0) || !(dayOfMonth >= 1) || !(daysInThisMonth >= dayOfMonth))
+    return null;
+  const perDay = expenses / dayOfMonth;
+  return {
+    perDay,
+    projected: perDay * daysInThisMonth,
+    isLastDay: dayOfMonth === daysInThisMonth,
+  };
+}
+
+function renderDailySpendPace(month, expenses) {
+  const pace = dailySpendPace(expenses, new Date().getDate(), daysInMonth(month));
+  $("expensesPace").textContent = !pace ? ""
+    : "≈ " + fmt(pace.perDay) + "/day so far"
+      + (pace.isLastDay ? "" : " · on pace for " + fmt(pace.projected));
+}
+/* --- end daily-spend pace --- */
+
 /* --- Reset filters ---
    One click restores the filter controls to their defaults — empty
    search, the current month, all categories, newest first — so getting
@@ -1633,6 +1660,7 @@ function render() {
   $("expenses").textContent = fmt(expenses);
   renderMonthDeltas(month, income, expenses);
   renderSavingsRate(income, expenses);
+  renderDailySpendPace(month, expenses);
 
   const list = $("entries");
   list.innerHTML = "";
