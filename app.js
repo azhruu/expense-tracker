@@ -1069,6 +1069,43 @@ function renderDailySpendPace(month, expenses) {
 }
 /* --- end daily-spend pace --- */
 
+/* Pure helper (DOM-free, unit-testable in node): this month's biggest
+   spending category and its share of the month's expenses, for a line
+   on the Expenses card. The bar chart shows every category, but which
+   one is eating the month -- and how much of it -- takes reading bar
+   lengths and dividing by hand. Totals are in PKR (so a USD fare and a
+   PKR grocery run compare fairly), income rows never count, and a tie
+   goes to the alphabetically first category so the answer doesn't
+   depend on entry order. A Map keeps categories named "__proto__" or
+   "toString" working like any other. No expenses means no line. */
+function topExpenseCategory(list) {
+  const totals = new Map();
+  let total = 0;
+  for (const x of list) {
+    if (x.type !== "expense") continue;
+    const amount = entryPKR(x);
+    totals.set(x.category, (totals.get(x.category) || 0) + amount);
+    total += amount;
+  }
+  if (!(total > 0)) return null;
+  let best = null;
+  for (const [category, amount] of totals)
+    if (!best || amount > best.amount
+        || (amount === best.amount && category < best.category))
+      best = { category, amount };
+  return { category: best.category, amount: best.amount,
+           share: best.amount / total * 100 };
+}
+
+function renderTopCategory(monthEntries) {
+  const top = topExpenseCategory(monthEntries);
+  const share = top && (top.share < 0.5 ? "under 1%" : Math.round(top.share) + "%");
+  $("topCategory").textContent = !top ? ""
+    : "top category: " + top.category + " · " + fmt(top.amount)
+      + " (" + share + " of spending)";
+}
+/* --- end top category --- */
+
 /* --- Reset filters ---
    One click restores the filter controls to their defaults — empty
    search, the current month, all categories, newest first — so getting
@@ -1661,6 +1698,7 @@ function render() {
   renderMonthDeltas(month, income, expenses);
   renderSavingsRate(income, expenses);
   renderDailySpendPace(month, expenses);
+  renderTopCategory(monthEntries);
 
   const list = $("entries");
   list.innerHTML = "";
